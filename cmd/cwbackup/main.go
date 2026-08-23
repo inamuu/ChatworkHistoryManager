@@ -60,6 +60,10 @@ Usage:
   cwbackup backup --room <room_id> --out data [--force] [--export=1]
   cwbackup backup --all --out data [--force] [--export=1]
 
+Note:
+  Chatwork API can return at most the latest 100 messages per room.
+  Run backup regularly to accumulate subsequent messages locally.
+
 Env:
   CHATWORK_API_TOKEN (or CHATWORK_TOKEN)
 `)
@@ -99,7 +103,7 @@ func runBackup(token string, args []string) int {
 
 	outDir := fs.String("out", "data", "output directory")
 	roomID := fs.Int("room", 0, "room id")
-	all := fs.Bool("all", false, "backup all rooms (requires rooms.json)")
+	all := fs.Bool("all", false, "backup all rooms (refreshes rooms.json automatically)")
 	force := fs.Bool("force", true, "force=1 (typically returns latest messages)")
 	exportFlag := fs.Bool("export", true, "export messages.txt and index.html")
 	timeout := fs.Duration("timeout", 60*time.Second, "request timeout")
@@ -118,15 +122,21 @@ func runBackup(token string, args []string) int {
 		return 2
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
-	defer cancel()
-
 	c := chatwork.NewClient(token)
 
 	var roomIDs []int
 	if *all {
-		rooms, err := storage.ReadRooms(*outDir)
+		ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+		rooms, err := c.ListRooms(ctx)
+		cancel()
 		if err != nil {
+			fmt.Fprintf(os.Stderr, "refresh rooms: %v; using cached rooms.json\n", err)
+			rooms, err = storage.ReadRooms(*outDir)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		} else if err := storage.WriteRooms(*outDir, rooms); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -137,27 +147,38 @@ func runBackup(token string, args []string) int {
 		roomIDs = []int{*roomID}
 	}
 
+	failed := false
 	for i, rid := range roomIDs {
-		msgs, err := c.ListMessages(ctx, rid, *force)
+		ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+		result, err := c.ListMessages(ctx, rid, *force)
+		cancel()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "room %d: %v\n", rid, err)
-			return 1
-		}
-
-		merged, delta, err := storage.MergeRoomMessagesDelta(*outDir, rid, msgs)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "room %d: %v\n", rid, err)
-			return 1
-		}
-
-		if *exportFlag {
-			if err := export.WriteRoomText(*outDir, rid, merged, delta); err != nil {
-				fmt.Fprintf(os.Stderr, "room %d: %v\n", rid, err)
-				return 1
+			failed = true
+		} else {
+			if result.Limited {
+				fmt.Fprintf(os.Stderr, "room %d: Chatwork plan limitation is applied", rid)
+				if result.LimitationSummary != "" {
+					fmt.Fprintf(os.Stderr, ": %s", result.LimitationSummary)
+				}
+				fmt.Fprintln(os.Stderr)
 			}
-			if err := export.WriteRoomHTML(*outDir, rid, merged); err != nil {
+			if len(result.Messages) == 100 {
+				fmt.Fprintf(os.Stderr, "room %d: fetched the API maximum of 100 messages; older uncollected messages cannot be retrieved through this endpoint\n", rid)
+			}
+
+			merged, delta, err := storage.MergeRoomMessagesDelta(*outDir, rid, result.Messages)
+			if err != nil {
 				fmt.Fprintf(os.Stderr, "room %d: %v\n", rid, err)
-				return 1
+				failed = true
+			} else if *exportFlag {
+				if err := export.WriteRoomText(*outDir, rid, merged, delta); err != nil {
+					fmt.Fprintf(os.Stderr, "room %d: %v\n", rid, err)
+					failed = true
+				} else if err := export.WriteRoomHTML(*outDir, rid, merged); err != nil {
+					fmt.Fprintf(os.Stderr, "room %d: %v\n", rid, err)
+					failed = true
+				}
 			}
 		}
 
@@ -166,5 +187,8 @@ func runBackup(token string, args []string) int {
 		}
 	}
 
+	if failed {
+		return 1
+	}
 	return 0
 }

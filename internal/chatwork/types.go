@@ -6,7 +6,7 @@ type Room struct {
 	Name     string `json:"name"`
 	Type     string `json:"type,omitempty"`
 	Role     string `json:"role,omitempty"`
-	Sticky   int    `json:"sticky,omitempty"`
+	Sticky   bool   `json:"sticky,omitempty"`
 	Unread   int    `json:"unread_num,omitempty"`
 	Mention  int    `json:"mention_num,omitempty"`
 	MyTask   int    `json:"mytask_num,omitempty"`
@@ -14,7 +14,7 @@ type Room struct {
 	File     int    `json:"file_num,omitempty"`
 	Task     int    `json:"task_num,omitempty"`
 	IconPath string `json:"icon_path,omitempty"`
-	LastURL  string `json:"last_update_time,omitempty"`
+	LastTime int64  `json:"last_update_time,omitempty"`
 }
 
 // Account is a minimal subset of Chatwork account data embedded in a message.

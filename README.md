@@ -1,6 +1,6 @@
 # ChatworkHistoryManager
 
-Chatwork のメッセージ履歴を API で取得し、ローカルへ差分保存しつつ、テキスト/HTML に出力するためのツールです。
+Chatwork のメッセージ履歴を API で取得し、ローカルへ差分保存しつつ、テキスト/HTML に出力するためのツールです。取得時のレスポンスは日時付き `json` としても保存し、後続のバックアップ時にそれらを再読込して履歴を補完します。
 
 ## 前提
 
@@ -43,6 +43,7 @@ go run ./cmd/cwbackup backup --all --out data --export
 ## 出力
 
 - `data/rooms/<room_id>/messages.json` : ルームのメッセージ（マージ済みの正規化データ）
+- `data/rooms/<room_id>/messages-<timestamp>.json` : 取得日時ごとのスナップショット
 - `data/rooms/<room_id>/messages.txt` : テキスト出力
 - `data/rooms/<room_id>/index.html` : HTML 出力
 - `data/rooms.json` : ルーム一覧

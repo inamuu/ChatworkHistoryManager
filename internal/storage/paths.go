@@ -3,6 +3,7 @@ package storage
 import (
 	"fmt"
 	"path/filepath"
+	"time"
 )
 
 func roomsJSONPath(outDir string) string {
@@ -15,6 +16,11 @@ func roomDir(outDir string, roomID int) string {
 
 func roomMessagesJSONPath(outDir string, roomID int) string {
 	return filepath.Join(roomDir(outDir, roomID), "messages.json")
+}
+
+func roomMessagesSnapshotPath(outDir string, roomID int, fetchedAt time.Time) string {
+	ts := fetchedAt.UTC().Format("20060102T150405.000000000Z")
+	return filepath.Join(roomDir(outDir, roomID), fmt.Sprintf("messages-%s.json", ts))
 }
 
 func roomMessagesTextPath(outDir string, roomID int) string {
